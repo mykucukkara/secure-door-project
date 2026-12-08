@@ -36,6 +36,15 @@ public:
     // ve açılıştan beri okunan kart sayısı. Sağlık mesajıyla sunucuya gider.
     uint8_t getLastVersionReg() const { return _sonVersionReg; }
     uint32_t getReadCount() const { return _okumaSayisi; }
+    // RC522'nin ayar yazmaçları kendiliğinden varsayılana dönünce (ör. röle/kilit
+    // anahtarlamasındaki gerilim düşmesi) VersionReg yine düzgün okunur ama okuyucu
+    // kart algılamaz. Bu sayaçlar o durumun kaç kez yakalanıp düzeltildiğini verir.
+    uint32_t getConfigLossCount() const { return _ayarKaybiSayisi; }
+    uint32_t getReinitCount() const { return _yenidenBaslatmaSayisi; }
+
+    // Okuyucuyu yeniden kurar (donanım reseti + PCD_Init). Yaklaşık 300 ms sürer;
+    // main.cpp bunu yalnızca kapı boştayken, önleyici olarak çağırır.
+    void reinitialize();
 
 #ifdef DEBUG_FAKE_CARD
     void injectFakeRead(const std::string &fakeUid, unsigned long timestampMs);
@@ -71,8 +80,11 @@ private:
     unsigned long _sonSaglikKontrolu = 0;
     uint8_t _sonVersionReg = 0;
     uint32_t _okumaSayisi = 0;
+    uint32_t _ayarKaybiSayisi = 0;
+    uint32_t _yenidenBaslatmaSayisi = 0;
 
     bool okuyucuyuBaslat();
+    bool ayarlarYerindeMi();
 
     static time_t (*_saatAlici)();
     static bool (*_rtcdenMiGeliyor)();

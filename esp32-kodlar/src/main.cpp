@@ -79,6 +79,12 @@ static constexpr uint32_t REBOOT_AFTER_OFFLINE_MS = 10UL * 60UL * 1000UL;    // 
 static uint32_t mqttDownSinceMs = 0;
 static uint32_t lastEthernetRecoveryMs = 0;
 
+// Kart okuyucu ara sıra kartlara hiç tepki vermez hale geliyor, ESP reseti
+// düzeltiyordu. Ayar kaybı CardReader'da 3 sn'de bir yakalanır; yazmaçlara
+// yansımayan takılmalar için okuyucu kapı boştayken 10 dk'da bir yeniden kurulur.
+static constexpr uint32_t RFID_PREVENTIVE_REINIT_MS = 10UL * 60UL * 1000UL;
+static uint32_t lastRfidReinitMs = 0;
+
 // Donanım watchdog'u: ana döngü bu süre ilerlemezse (ör. Ethernet kütüphanesi yanıt
 // vermeyen W5500'u beklerken kilitlenirse) çip kendini yeniden başlatır. Uzun ama
 // meşru beklemeler (DHCP ~6 sn, MQTT bağlantısı ~15 sn) bu sürenin altında kalır.
@@ -485,6 +491,14 @@ static void recoverConnectivityIfStuck() {
     }
 }
 
+static void reinitCardReaderPeriodically() {
+    const uint32_t now = millis();
+    if (now - lastRfidReinitMs < RFID_PREVENTIVE_REINIT_MS || !deviceIdleForRestart()) return;
+    lastRfidReinitMs = now;
+    Serial.println("[CardReader] Onleyici yeniden kurulum (10 dk).");
+    cardReader.reinitialize();
+}
+
 void loop() {
     esp_task_wdt_reset();
     network.update();
@@ -499,10 +513,14 @@ void loop() {
 
     const uint32_t now = millis();
     if (mqttManager.isConnected() && now - lastHeartbeatMs >= 30000) {
-        mqttManager.publishHeartbeat(DEVICE_ID, cardReader.getLastVersionReg(), cardReader.getReadCount());
+        mqttManager.publishHeartbeat(
+            DEVICE_ID, cardReader.getLastVersionReg(), cardReader.getReadCount(),
+            cardReader.getConfigLossCount(), cardReader.getReinitCount()
+        );
         lastHeartbeatMs = now;
     }
 
+    reinitCardReaderPeriodically();
     cardReader.update();
     if (cardReader.hasNewRead()) {
         processCredential(String(cardReader.getLastCardId().c_str()), true);

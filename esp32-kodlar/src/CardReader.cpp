@@ -48,6 +48,39 @@ bool CardReader::okuyucuyuBaslat() {
     return bagli;
 }
 
+// PCD_Init ve PCD_SetAntennaGain'in yazdığı değerler hâlâ yerinde mi? RC522
+// besleme dalgalanmasında kendi kendine resetlenirse bu yazmaçlar varsayılana
+// döner (anten kapalı, zamanlayıcı ayarsız): SPI ve VersionReg çalışmaya devam
+// eder ama hiçbir kart algılanmaz. Yalnızca ESP reseti düzeltiyordu.
+bool CardReader::ayarlarYerindeMi() {
+    const byte txControl = _mfrc522.PCD_ReadRegister(MFRC522::TxControlReg);
+    const byte tMode = _mfrc522.PCD_ReadRegister(MFRC522::TModeReg);
+    const byte tPrescaler = _mfrc522.PCD_ReadRegister(MFRC522::TPrescalerReg);
+    const byte txAsk = _mfrc522.PCD_ReadRegister(MFRC522::TxASKReg);
+    const byte rfCfg = _mfrc522.PCD_ReadRegister(MFRC522::RFCfgReg);
+
+    const bool yerinde = (txControl & 0x03) == 0x03
+        && tMode == 0x80
+        && tPrescaler == 0xA9
+        && txAsk == 0x40
+        && (rfCfg & 0x70) == 0x70;
+    if (!yerinde) {
+        Serial.printf(
+            "[CardReader] RC522 ayarlari kaybolmus (TxControl=0x%02X TMode=0x%02X "
+            "TPrescaler=0x%02X TxASK=0x%02X RFCfg=0x%02X).\n",
+            txControl, tMode, tPrescaler, txAsk, rfCfg
+        );
+    }
+    return yerinde;
+}
+
+void CardReader::reinitialize() {
+    _yenidenBaslatmaSayisi++;
+    _status = okuyucuyuBaslat() ? ReaderStatus::ACTIVE : ReaderStatus::DISCONNECTED;
+    _sonBaglantiDenemesi = millis();
+    _sonSaglikKontrolu = millis();
+}
+
 void CardReader::begin() {
     // ONEMLI: parametresiz SPI.begin() ESP32'nin donanimsal VARSAYILAN VSPI
     // pinlerini (SCK=18, MISO=19, MOSI=23) kullanir. Bu pinler config.h'de
@@ -90,6 +123,12 @@ void CardReader::update() {
                 "otomatik yeniden baslatilacak.\n",
                 version
             );
+            return;
+        }
+        if (!ayarlarYerindeMi()) {
+            _ayarKaybiSayisi++;
+            Serial.println("[CardReader] Okuyucu yeniden kuruluyor...");
+            reinitialize();
             return;
         }
     }

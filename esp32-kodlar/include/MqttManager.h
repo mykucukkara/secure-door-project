@@ -85,7 +85,8 @@ public:
 
     bool publishEntryEvent(const EntryEvent &event);
     // rfidVersion: RC522 VersionReg (0x00/0xFF = okuyucu yanıt vermiyor), -1 = bilinmiyor.
-    bool publishHeartbeat(int cihazId = 1, int rfidVersion = -1, uint32_t kartOkumaSayisi = 0);
+    bool publishHeartbeat(int cihazId = 1, int rfidVersion = -1, uint32_t kartOkumaSayisi = 0,
+                          uint32_t rfidAyarKaybi = 0, uint32_t rfidYenidenKurulum = 0);
     bool publishDoorStatus(bool isOpen);
     bool publishPasswordAck(bool success);
     bool publishOtaStatus(

@@ -61,6 +61,8 @@ class MqttService {
     this.sonCalismaSuresi = new Map();
     // Son sağlık mesajının geliş zamanı; 90 sn'den uzun boşluk = tekrar bağlandı.
     this.sonSaglikZamani = new Map();
+    // fw 1.0.5+: kart okuyucunun ayarlarını kaybedip yeniden kurulduğu sayaç.
+    this.sonRfidAyarKaybi = new Map();
   }
 
   connect() {
@@ -241,10 +243,41 @@ class MqttService {
     }
   }
 
+  /**
+   * Kart okuyucu (RC522) ayarlarını kaybedip cihaz tarafından yeniden kurulduysa
+   * olay olarak kaydeder. Bu durumda okuyucu kartlara tepki vermiyordu; kayıtlar
+   * sorunun ne sıklıkla ve hangi saatlerde (ör. kapı açılışlarından sonra) olduğunu gösterir.
+   */
+  async rfidAyarKaybiniIzle(cihaz, payload) {
+    const sayac = Number(payload.rfid_ayar_kaybi);
+    if (!Number.isFinite(sayac)) return;
+    const onceki = this.sonRfidAyarKaybi.get(cihaz.cihazId);
+    this.sonRfidAyarKaybi.set(cihaz.cihazId, sayac);
+    // İlk mesajda (sunucu yeni açıldı) ya da cihaz yeniden başlayıp sayaç sıfırlandıysa yalnızca taban alınır.
+    if (onceki === undefined || sayac <= onceki) return;
+
+    console.warn(`[CIHAZ] Cihaz ${cihaz.cihazId} kart okuyucusu ayarlarını kaybetti ve yeniden kuruldu (toplam ${sayac}).`);
+    await prisma.olay.create({
+      data: {
+        tur: 'rfid_ayar_kaybi',
+        kaynak: 'cihaz',
+        cihazId: cihaz.cihazId,
+        detay: {
+          yeniKayip: sayac - onceki,
+          toplam: sayac,
+          yenidenKurulum: Number(payload.rfid_yeniden_kurulum) || null,
+          calismaSuresiSn: Number(payload.calisma_suresi_sn) || null,
+          firmware: payload.firmware_versiyon || null
+        }
+      }
+    });
+  }
+
   async handleSaglikMesaji(cihaz, payload) {
     try {
       const sonDurum = await this.getSonBilinenDurum(cihaz.cihazId);
       await this.yenidenBaslamayiIzle(cihaz, payload);
+      await this.rfidAyarKaybiniIzle(cihaz, payload);
 
       await prisma.cihazDurumu.create({
         data: {

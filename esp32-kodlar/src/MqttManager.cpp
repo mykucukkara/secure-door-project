@@ -105,7 +105,8 @@ static const char *resetReasonText() {
     }
 }
 
-bool MqttManager::publishHeartbeat(int cihazId, int rfidVersion, uint32_t kartOkumaSayisi) {
+bool MqttManager::publishHeartbeat(int cihazId, int rfidVersion, uint32_t kartOkumaSayisi,
+                                   uint32_t rfidAyarKaybi, uint32_t rfidYenidenKurulum) {
     if (!_mqttClient.connected()) return false;
 
     JsonDocument doc;
@@ -129,6 +130,8 @@ bool MqttManager::publishHeartbeat(int cihazId, int rfidVersion, uint32_t kartOk
         doc["rfid_versiyon"] = surum;
         doc["rfid_yanit"] = !(rfidVersion == 0x00 || rfidVersion == 0xFF);
         doc["kart_okuma_sayisi"] = kartOkumaSayisi;
+        doc["rfid_ayar_kaybi"] = rfidAyarKaybi;
+        doc["rfid_yeniden_kurulum"] = rfidYenidenKurulum;
     }
 
     std::string payload;
